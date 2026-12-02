@@ -1,32 +1,15 @@
-fn cleanup(input: &str) -> String {
+use crate::schema::Cleanup;
+
+fn cleanup(input: &str, settings: &Cleanup) -> String {
     let mut chars = input.chars().peekable();
     let mut out = String::with_capacity(input.len());
     while let Some(character) = chars.next() {
         if character == '\'' {
             let skip = chars.peek().is_some_and(|next| match *next {
                 'A'..='Z' | 'a'..='z' | '\u{00c0}'..='\u{024f}' | '\u{1e00}'..='\u{1eff}' => {
-                    !matches!(
-                        *next,
-                        'a' | 'A'
-                            | 'e'
-                            | 'E'
-                            | 'i'
-                            | 'I'
-                            | 'o'
-                            | 'O'
-                            | 'u'
-                            | 'U'
-                            | 'ā'
-                            | 'Ā'
-                            | 'ē'
-                            | 'Ē'
-                            | 'ī'
-                            | 'Ī'
-                            | 'ō'
-                            | 'Ō'
-                            | 'ū'
-                            | 'Ū'
-                    )
+                    !settings
+                        .vowels
+                        .contains(&next.to_lowercase().collect::<String>())
                 }
                 _ => false,
             });
@@ -40,31 +23,27 @@ fn cleanup(input: &str) -> String {
     out
 }
 
-pub fn apply(input: &str) -> String {
-    let rules = [
-        ("%%%e", "e"),
-        ("%%%a", "a"),
-        ("%%%o", "o"),
-        ("%%%i", "i"),
-        ("%%%L", "ē"),
-        ("%%%ō", "ō"),
-        ("%%%u", "u"),
-        ("$$$", "tz"),
-        ("Q", "sh"),
-        ("X", "adōnoi"),
-    ];
+pub(crate) fn apply(input: &str, settings: &Cleanup) -> String {
     let mut output = input.to_owned();
-    for (find, replacement) in rules {
+    for (find, replacement) in &settings.rules {
         if output.contains(find) {
             output = output.replace(find, replacement);
         }
     }
-    cleanup(&output)
+    if settings.remove_apostrophe {
+        cleanup(&output, settings)
+    } else {
+        output
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn apply(input: &str) -> String {
+        super::apply(input, &Cleanup::default())
+    }
 
     #[test]
     fn handoff_order_and_markers() {

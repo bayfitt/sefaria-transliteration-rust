@@ -3,12 +3,21 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { createInterface } from 'node:readline';
+import { runtimeSettings } from './schema-data.mjs';
 
 const args = process.argv.slice(2);
 const directory = args.shift();
-if (!directory || args.some(argument => !['--raw', '--diagnostic', '--identity', '--reader-stream'].includes(argument))) {
-  throw new Error('Usage: node scripts/reference.mjs REFERENCE_DIRECTORY [--raw] [--diagnostic] [--identity]');
+let schemaPath;
+const schemaIndex = args.indexOf('--schema');
+if (schemaIndex !== -1) {
+  schemaPath = args[schemaIndex + 1];
+  if (!schemaPath || schemaPath.startsWith('-')) throw new Error('--schema requires a path');
+  args.splice(schemaIndex, 2);
 }
+if (!directory || args.some(argument => !['--raw', '--diagnostic', '--identity', '--reader-stream'].includes(argument))) {
+  throw new Error('Usage: node scripts/reference.mjs REFERENCE_DIRECTORY [--schema PATH] [--raw] [--diagnostic] [--identity] [--reader-stream]');
+}
+if (args.includes('--reader-stream') && (schemaPath || args.includes('--raw') || args.includes('--diagnostic'))) throw new Error('--reader-stream requires the implicit default schema and no other output mode');
 const hashes = {
   'charles-schema.json': '2c0f2669769a69395d7eb244395c4ffaaf77d7eb0b2417847c3fa739403006f5',
   'transliterate_charles_library.gs': 'adb01866a26bd964b86d941c98368edc7568a23da67da6ddbfa2c4b9d920a0eb',
@@ -35,7 +44,8 @@ if (args.includes('--raw')) {
 }
 vm.runInContext(wrapper, context);
 const rows = JSON.parse(sources['charles-schema.json']).rows;
-const settings = [rows.slice(2, 72).map(row => row.slice(0, 3)), rows.slice(76, 86).map(row => row.slice(0, 2)), rows[89][1], rows[90][1]];
+const defaults = [rows.slice(2, 72).map(row => row.slice(0, 3)), rows.slice(76, 86).map(row => row.slice(0, 2)), rows[89][1], rows[90][1]];
+const settings = schemaPath ? runtimeSettings(readFileSync(schemaPath, 'utf8'), defaults) : defaults;
 const diagnostic = args.includes('--diagnostic');
 const readerStream = args.includes('--reader-stream');
 if (readerStream) {

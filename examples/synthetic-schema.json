@@ -1,0 +1,18 @@
+{
+  "mapping": {
+    "BET_DAGESH": "B",
+    "GIMEL_DAGESH": "G",
+    "QAMATS": "a",
+    "QAMATS_HE": "ah",
+    "SHIN": "S",
+    "SYLLABLE_SEPARATOR": "·"
+  },
+  "options": {
+    "longVowels": false,
+    "wawShureq": true,
+    "article": false,
+    "sqnmlvy": false,
+    "shevaAfterMeteg": false,
+    "shevaWithMeteg": true
+  }
+}

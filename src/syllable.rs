@@ -271,7 +271,11 @@ fn final_group(reversed: Vec<Node>, clusters: &[Cluster]) -> Vec<Node> {
     result
 }
 
-fn sheva_groups(nodes: Vec<Node>, clusters: &[Cluster]) -> Vec<Node> {
+fn sheva_groups(
+    nodes: Vec<Node>,
+    clusters: &[Cluster],
+    options: &crate::schema::Options,
+) -> Vec<Node> {
     let mut result = Vec::new();
     let mut buffer: Vec<Node> = Vec::new();
     let mut sheva = false;
@@ -284,6 +288,11 @@ fn sheva_groups(nodes: Vec<Node>, clusters: &[Cluster]) -> Vec<Node> {
         if sheva && has_sheva {
             finish(&mut buffer, &mut result, false);
             buffer.insert(0, node.clone());
+            continue;
+        }
+        if has_sheva && node.has_meteg(clusters) && options.sheva_with_meteg {
+            buffer.insert(0, node.clone());
+            finish(&mut buffer, &mut result, false);
             continue;
         }
         let first = node.text(clusters).chars().next();
@@ -303,7 +312,7 @@ fn sheva_groups(nodes: Vec<Node>, clusters: &[Cluster]) -> Vec<Node> {
             continue;
         }
         if sheva && (node.has_short_vowel(clusters) || node.has_half_vowel(clusters)) {
-            if node.has_meteg(clusters) {
+            if options.sheva_after_meteg && node.has_meteg(clusters) {
                 finish(&mut buffer, &mut result, false);
                 buffer.insert(0, node.clone());
                 continue;
@@ -312,9 +321,10 @@ fn sheva_groups(nodes: Vec<Node>, clusters: &[Cluster]) -> Vec<Node> {
             let text = node.text(clusters);
             if start.contains('\u{05bc}') {
                 finish(&mut buffer, &mut result, false);
-            } else if (start.contains(['ש', 'ס', 'צ', 'ק', 'נ', 'מ', 'ל', 'ו', 'י'])
+            } else if ((options.sqnmlvy || (options.sheva_after_meteg && node.has_meteg(clusters)))
+                && start.contains(['ש', 'ס', 'צ', 'ק', 'נ', 'מ', 'ל', 'ו', 'י'])
                 && text.contains("וַ"))
-                || (start.contains(['י', 'ל', 'מ']) && text.contains("הַ"))
+                || (options.article && start.contains(['י', 'ל', 'מ']) && text.contains("הַ"))
             {
                 finish(&mut buffer, &mut result, false);
                 result.push(Node::Syllable(Syllable {
@@ -330,13 +340,21 @@ fn sheva_groups(nodes: Vec<Node>, clusters: &[Cluster]) -> Vec<Node> {
             continue;
         }
         if sheva && node.has_long_vowel(clusters) {
-            finish(&mut buffer, &mut result, false);
-            result.push(node.clone());
+            if options.long_vowels || (node.has_meteg(clusters) && options.sheva_after_meteg) {
+                finish(&mut buffer, &mut result, false);
+                result.push(node.clone());
+            } else {
+                buffer.insert(0, node.clone());
+                finish(&mut buffer, &mut result, true);
+            }
             sheva = false;
             continue;
         }
         if sheva && node.is_shureq(clusters) {
-            if !node.has_meteg(clusters) && position == nodes.len() - 1 {
+            if !options.waw_shureq
+                && (!options.sheva_after_meteg || !node.has_meteg(clusters))
+                && position == nodes.len() - 1
+            {
                 buffer.insert(0, node.clone());
                 finish(&mut buffer, &mut result, true);
             } else {
@@ -346,7 +364,7 @@ fn sheva_groups(nodes: Vec<Node>, clusters: &[Cluster]) -> Vec<Node> {
             }
             continue;
         }
-        if sheva && node.is_mater(clusters) {
+        if sheva && node.is_mater(clusters) && options.long_vowels {
             finish(&mut buffer, &mut result, false);
             result.push(node.clone());
             sheva = false;
@@ -514,14 +532,18 @@ fn accents(syllables: &mut [Syllable], clusters: &[Cluster], construct: bool) {
     }
 }
 
-pub fn syllabify(clusters: &[Cluster], construct: bool) -> Result<Vec<Syllable>, String> {
+pub fn syllabify(
+    clusters: &[Cluster],
+    construct: bool,
+    options: &crate::schema::Options,
+) -> Result<Vec<Syllable>, String> {
     let mut hebrew: Vec<Node> = (0..clusters.len())
         .map(Node::Cluster)
         .filter(|node| !node.is_not_hebrew(clusters))
         .collect();
     hebrew.reverse();
     let grouped = final_group(hebrew, clusters);
-    let grouped = sheva_groups(grouped, clusters);
+    let grouped = sheva_groups(grouped, clusters, options);
     let grouped = shureq_groups(grouped, clusters);
     let grouped = mater_groups(grouped, clusters)?;
     let mut syllables: Vec<Syllable> = grouped

@@ -52,9 +52,9 @@ impl Output {
                 .any(|units| units == [0x25; 3] || units == [0x24; 3] || units == [0x5e; 3])
     }
 
-    pub(crate) fn cleanup(self) -> Self {
+    pub(crate) fn cleanup(self, settings: &crate::schema::Cleanup) -> Self {
         if let Ok(text) = self.to_utf8() {
-            return Self::from(crate::cleanup::apply(&text));
+            return Self::from(crate::cleanup::apply(&text, settings));
         }
         let mut output = Self::default();
         let mut buffer = String::new();
@@ -62,13 +62,13 @@ impl Output {
             match decoded {
                 Ok(character) => buffer.push(character),
                 Err(error) => {
-                    output.push_str(&crate::cleanup::apply(&buffer));
+                    output.push_str(&crate::cleanup::apply(&buffer, settings));
                     buffer.clear();
                     output.push_unit(error.unpaired_surrogate());
                 }
             }
         }
-        output.push_str(&crate::cleanup::apply(&buffer));
+        output.push_str(&crate::cleanup::apply(&buffer, settings));
         output
     }
 }

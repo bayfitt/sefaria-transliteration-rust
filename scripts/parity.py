@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import subprocess
@@ -6,6 +7,10 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def file_digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def records(path):
@@ -65,19 +70,24 @@ def main():
     parser.add_argument("--input", type=pathlib.Path, default=ROOT / "tests/fixtures/synthetic.json")
     parser.add_argument("--binary", type=pathlib.Path, default=ROOT / "target/release/sefaria-transliteration")
     parser.add_argument("--raw", action="store_true")
+    parser.add_argument("--schema", type=pathlib.Path)
     parser.add_argument("--reader-stream", action="store_true")
     parser.add_argument("--report", type=pathlib.Path)
     parser.add_argument("--show", type=int, default=6)
     args = parser.parse_args()
-    if args.reader_stream and args.raw:
-        parser.error("--reader-stream and --raw are mutually exclusive")
+    if args.reader_stream and (args.raw or args.schema):
+        parser.error("--reader-stream cannot be combined with --raw or --schema")
     if args.report and args.report.resolve().is_relative_to(ROOT):
         parser.error("Verification reports must be outside the repository")
     fixtures = records(args.input)
+    binary_hash = file_digest(args.binary)
+    schema_hash = file_digest(args.schema) if args.schema else None
     if not fixtures:
         parser.error("No parity fixtures; refusing an empty verification")
     inputs = [fixture["text"] for fixture in fixtures]
     flags = ["--reader-stream"] if args.reader_stream else ["--diagnostic"] + (["--raw"] if args.raw else [])
+    if args.schema:
+        flags += ["--schema", str(args.schema)]
     expected = evaluate(["node", str(ROOT / "scripts/reference.mjs"), str(args.reference_dir), *flags], inputs)
     actual = evaluate([str(args.binary), *flags], inputs)
     mismatches = []
@@ -112,7 +122,10 @@ def main():
             mismatch["first_differing_byte"] = next((index for index, pair in enumerate(zip(reference_bytes, native_bytes))
                                                       if pair[0] != pair[1]), min(len(reference_bytes), len(native_bytes)))
         mismatches.append(mismatch)
-    result = dict(summary=summary, mismatches=mismatches)
+    if file_digest(args.binary) != binary_hash or (args.schema and file_digest(args.schema) != schema_hash):
+        raise RuntimeError("Binary or schema changed during verification; results invalid")
+    result = dict(summary=summary, mismatches=mismatches, binary_sha256=binary_hash,
+                  schema_sha256=schema_hash, input_sha256=file_digest(args.input))
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         with args.report.open("w") as output:

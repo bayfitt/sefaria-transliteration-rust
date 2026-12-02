@@ -3,11 +3,12 @@ name = "sefaria-transliteration"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.82"
-description = "Native deterministic Hebrew transliteration with a pinned reader schema"
+description = "Native deterministic Hebrew transliteration with validated runtime schemas"
 license = "MIT"
 default-run = "sefaria-transliteration"
 
 [dependencies]
+serde = "=1.0.228"
 serde_json = "=1.0.149"
 unicode-normalization = "=0.1.25"
 
