@@ -1,0 +1,7 @@
+/target/
+/private/
+__pycache__/
+*.pyc
+*.log
+*.jsonl
+!tests/fixtures/*.jsonl
